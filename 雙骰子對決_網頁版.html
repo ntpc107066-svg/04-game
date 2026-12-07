@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雙骰子對決</title>
+<style>
+  :root { color-scheme: light; --ink:#243047; --blue:#4778d8; --pale:#edf4ff; --gold:#f4c75e; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; padding:28px 16px;
+    font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;
+    color:var(--ink); background:linear-gradient(135deg,#e8f2ff,#f8faff 55%,#fff4d9);
+    display:flex; justify-content:center; align-items:center;
+  }
+  .game { width:min(760px,100%); background:#ffffffed; border:1px solid #dce7f6;
+    border-radius:26px; padding:clamp(20px,4vw,36px); box-shadow:0 18px 55px #344b7020; }
+  header { text-align:center; margin-bottom:24px; }
+  h1 { margin:0 0 8px; font-size:clamp(28px,5vw,40px); }
+  .subtitle { color:#6b7890; margin:0; }
+  .rules { background:var(--pale); border-radius:16px; padding:16px 20px; margin:20px 0; }
+  .rules h2 { font-size:17px; margin:0 0 8px; }
+  .rules ol { margin:0; padding-left:22px; line-height:1.8; color:#4c5a72; }
+  .scoreboard { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:20px 0; }
+  .score { background:#f7f9fc; border:1px solid #e6ebf3; border-radius:16px; padding:14px; text-align:center; }
+  .score strong { display:block; font-size:30px; color:var(--blue); }
+  .score span { color:#65728a; font-size:14px; }
+  .arena { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .player { text-align:center; padding:18px 10px; border-radius:18px; background:#fbfcff; border:1px solid #e7edf6; }
+  .player h2 { font-size:18px; margin:0 0 12px; }
+  .dice { display:flex; justify-content:center; gap:10px; min-height:76px; align-items:center; }
+  .die { width:64px; height:64px; display:grid; place-items:center; background:white; border:2px solid #d9e2f0;
+    border-radius:15px; font-size:42px; box-shadow:0 4px 10px #24304712; }
+  .total { margin:10px 0 0; font-weight:700; color:#50617c; }
+  .result { min-height:54px; margin:18px 0; padding:14px; border-radius:14px; text-align:center;
+    background:#fff8e5; color:#6b5420; font-weight:650; display:grid; place-items:center; }
+  .actions { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+  button { border:0; border-radius:999px; padding:13px 26px; font:inherit; font-weight:700; cursor:pointer; transition:.15s; }
+  button:hover { transform:translateY(-2px); }
+  button:focus-visible { outline:3px solid #8fb3ff; outline-offset:3px; }
+  #roll { background:var(--blue); color:white; box-shadow:0 7px 16px #4778d844; }
+  #reset { background:#edf1f7; color:#48566d; }
+  button:disabled { opacity:.55; cursor:not-allowed; transform:none; }
+  .hint { text-align:center; color:#8792a5; font-size:13px; margin:14px 0 0; }
+  @media(max-width:480px) { .die { width:54px;height:54px;font-size:36px; } .player {padding:14px 5px;} }
+</style>
+</head>
+<body>
+<main class="game">
+  <header>
+    <h1>🎲 雙骰子對決</h1>
+    <p class="subtitle">和電腦比比看，誰先拿下 3 勝！</p>
+  </header>
+
+  <section class="rules" aria-label="遊戲規則">
+    <h2>📜 遊戲規則</h2>
+    <ol>
+      <li>玩家與電腦每回合各擲出兩顆骰子。</li>
+      <li>兩顆骰子點數相同稱為「豹子」，豹子通殺一般組合。</li>
+      <li>雙方都是豹子或都不是豹子時，比較兩顆骰子的總點數。</li>
+      <li>平手不計分，先取得 3 勝者就是最終贏家！</li>
+    </ol>
+  </section>
+
+  <section class="scoreboard" aria-label="目前戰績">
+    <div class="score"><span>🙋 玩家勝場</span><strong id="playerScore">0</strong></div>
+    <div class="score"><span>💻 電腦勝場</span><strong id="computerScore">0</strong></div>
+  </section>
+
+  <section class="arena">
+    <div class="player">
+      <h2>🙋 玩家</h2>
+      <div class="dice"><div class="die" id="pDie1">⚀</div><div class="die" id="pDie2">⚀</div></div>
+      <p class="total">總點數：<span id="pTotal">—</span></p>
+    </div>
+    <div class="player">
+      <h2>💻 電腦</h2>
+      <div class="dice"><div class="die" id="cDie1">⚀</div><div class="die" id="cDie2">⚀</div></div>
+      <p class="total">總點數：<span id="cTotal">—</span></p>
+    </div>
+  </section>
+
+  <div class="result" id="result" role="status" aria-live="polite">準備好了嗎？按下「開始擲骰子」！</div>
+  <div class="actions">
+    <button id="roll">🎲 開始擲骰子</button>
+    <button id="reset">重新開始</button>
+  </div>
+  <p class="hint" id="hint">每回合按一次按鈕即可擲骰子。</p>
+</main>
+<script>
+(() => {
+  const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"];
+  let playerWins = 0, computerWins = 0, finished = false;
+  const $ = id => document.getElementById(id);
+
+  function rollDie() { return Math.floor(Math.random() * 6) + 1; }
+  function setDice(prefix, a, b) {
+    $(prefix + "Die1").textContent = faces[a - 1];
+    $(prefix + "Die2").textContent = faces[b - 1];
+    $(prefix + "Total").textContent = a + b;
+  }
+  function updateScore() {
+    $("playerScore").textContent = playerWins;
+    $("computerScore").textContent = computerWins;
+  }
+  function playRound() {
+    if (finished) return;
+    const p1 = rollDie(), p2 = rollDie(), c1 = rollDie(), c2 = rollDie();
+    setDice("p", p1, p2); setDice("c", c1, c2);
+    const pTotal = p1 + p2, cTotal = c1 + c2;
+    const pLeopard = p1 === p2, cLeopard = c1 === c2;
+    let message;
+    if (pLeopard && !cLeopard) {
+      playerWins++; message = "🎉 玩家擲出豹子，通殺！本回合玩家獲勝！";
+    } else if (cLeopard && !pLeopard) {
+      computerWins++; message = "💻 電腦擲出豹子，通殺！本回合電腦獲勝！";
+    } else if (pTotal > cTotal) {
+      playerWins++; message = "🎉 玩家總點數較大，玩家獲勝！";
+    } else if (cTotal > pTotal) {
+      computerWins++; message = "💻 電腦總點數較大，電腦獲勝！";
+    } else {
+      message = "🤝 雙方平手！本回合不計分。";
+    }
+    updateScore();
+    if (playerWins === 3 || computerWins === 3) {
+      finished = true;
+      message += playerWins === 3 ? " 🏆 恭喜玩家獲得最終勝利！" : " 🏆 電腦獲得最終勝利！";
+      $("roll").disabled = true;
+      $("hint").textContent = "遊戲已結束，按「重新開始」再玩一場。";
+    } else {
+      $("hint").textContent = `目前戰績：玩家 ${playerWins} 勝，電腦 ${computerWins} 勝。`;
+    }
+    $("result").textContent = message;
+  }
+  function resetGame() {
+    playerWins = 0; computerWins = 0; finished = false;
+    updateScore();
+    ["pDie1","pDie2","cDie1","cDie2"].forEach(id => $(id).textContent = "⚀");
+    ["pTotal","cTotal"].forEach(id => $(id).textContent = "—");
+    $("result").textContent = "準備好了嗎？按下「開始擲骰子」！";
+    $("hint").textContent = "每回合按一次按鈕即可擲骰子。";
+    $("roll").disabled = false;
+  }
+  $("roll").addEventListener("click", playRound);
+  $("reset").addEventListener("click", resetGame);
+})();
+</script>
+</body>
+</html>
